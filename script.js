@@ -641,6 +641,31 @@ document.addEventListener('DOMContentLoaded', function () {
                         } */
                     ]
                 },
+                 {
+                    id: 'FRESH FROZEN US🇺🇸',
+                    name: 'FRESH FROZEN US 🇺🇸',
+                    image: '',
+                    badgeText: '',
+                    products: [
+                        {
+                            id: '🔥🇺🇸OLIVE',
+                            flag: '💎',
+                            name: '🔥 OLIVE 🫒' ,
+                            farm: '🌾 No Farm 🌾',
+                            promoEligible: true,
+                            type: 'Filtrer',
+                            image: 'ProductO.jpg',
+                            video: 'VideoO.mp4',
+                            description: '🔥🚀 FRESH FROZEN 🔥 \n MADE IN 🇺🇸🚀',
+                            tarifs: [
+                                { weight: '5g', price: 70.00 },
+                                { weight: '10g', price: 120.00 },
+                                { weight: '25g', price: 270.00 },
+                                { weight: '50g', price: 500.00 },
+                            ]
+                        },
+                    ]
+                },
                 {
                     id: 'Static',
                     name: 'Static ⛈️',
