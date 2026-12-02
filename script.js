@@ -1,10 +1,125 @@
 // Attend que le DOM soit entièrement chargé pour exécuter le script
 document.addEventListener('DOMContentLoaded', function () {
-    const tg = window.Telegram.WebApp;
+    const tg = window.Telegram?.WebApp || {ready(){}, expand(){}, setHeaderColor(){}, setBackgroundColor(){}, initData: ''};
     tg.ready();
     tg.expand();
     tg.setHeaderColor('#14231B');
     tg.setBackgroundColor('#0B0F0D');
+
+  // --- CAPTCHA mini-app LVR741 ---
+  // IMPORTANT : toutes les réponses restent sur le serveur Python.
+  const captchaGate = document.getElementById('lvr-captcha-gate');
+  const captchaForm = document.getElementById('lvr-captcha-form');
+  const captchaMessage = document.getElementById('lvr-captcha-message');
+  const captchaInput = document.getElementById('lvr-captcha-answer');
+  const captchaSubmit = document.getElementById('lvr-captcha-submit');
+  const captchaRefresh = document.getElementById('lvr-captcha-refresh');
+  const captchaImage = document.getElementById('lvr-captcha-image');
+  const captchaQuestion = document.getElementById('lvr-captcha-question');
+  const captchaClock = document.getElementById('lvr-captcha-clock');
+  const captchaApi = (document.querySelector('meta[name="captcha-api-base"]')?.content || '').replace(/\/+$/, '');
+  let captchaId = null, captchaUntil = 0, captchaBusy = false, captchaTick = null;
+
+  function gateMessage(text, type='') {
+    captchaMessage.textContent = text;
+    captchaMessage.dataset.type = type;
+  }
+  function gateSetBusy(value) {
+    captchaBusy = value;
+    captchaSubmit.disabled = value || !captchaId;
+    captchaRefresh.disabled = value;
+  }
+  async function captchaCall(route, data={}) {
+    const response = await fetch(captchaApi + route, {
+      method: 'POST', mode: 'cors', cache: 'no-store',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify({...data, init_data: tg.initData || ''})
+    });
+    let body;
+    try { body = await response.json(); } catch (_) { throw new Error('Réponse serveur invalide.'); }
+    if (!response.ok) throw new Error(body.error || 'Erreur du serveur de vérification.');
+    return body;
+  }
+  function gateUnlock() {
+    clearInterval(captchaTick);
+    captchaId = null;
+    captchaGate.classList.add('verified');
+    captchaGate.setAttribute('aria-hidden', 'true');
+    try { tg.HapticFeedback?.notificationOccurred?.('success'); } catch (_) {}
+  }
+  function tickCaptcha() {
+    const secs = Math.max(0, Math.ceil((captchaUntil - Date.now())/1000));
+    captchaClock.textContent = `${String(Math.floor(secs/60)).padStart(2,'0')}:${String(secs%60).padStart(2,'0')}`;
+    if (secs <= 0 && captchaId) {
+      captchaId = null;
+      gateSetBusy(false);
+      gateMessage('Temps écoulé. Appuie sur « Nouvelle image ».', 'error');
+    }
+  }
+  async function showFruitChallenge(refresh=false) {
+    if (captchaBusy) return;
+    captchaId = null;
+    captchaInput.value = '';
+    captchaImage.removeAttribute('src');
+    captchaQuestion.textContent = 'Création du défi…';
+    gateMessage('');
+    gateSetBusy(true);
+    try {
+      const body = await captchaCall('/api/captcha/start', {refresh});
+      if (body.verified) { gateUnlock(); return; }
+      captchaId = body.challenge_id;
+      captchaImage.src = body.image;
+      captchaImage.alt = 'Grille de fruits à compter';
+      captchaQuestion.textContent = body.prompt;
+      captchaUntil = Date.now() + body.expires_in*1000;
+      clearInterval(captchaTick);
+      tickCaptcha();
+      captchaTick = setInterval(tickCaptcha, 1000);
+    } catch (error) {
+      gateMessage(error.message || 'Défi indisponible.', 'error');
+    } finally { gateSetBusy(false); }
+  }
+  captchaForm.addEventListener('submit', async (event) => {
+    event.preventDefault();
+    if (captchaBusy || !captchaId) return;
+    const answer = captchaInput.value.trim();
+    if (!/^\d{1,2}$/.test(answer)) {
+      gateMessage('Saisis un nombre entre 0 et 99.', 'error');
+      return;
+    }
+    gateSetBusy(true);
+    try {
+      const body = await captchaCall('/api/captcha/verify', {challenge_id: captchaId, answer});
+      if (body.ok) { gateUnlock(); return; }
+      gateMessage('Réponse non validée. Réessaie.', 'error');
+    } catch (error) {
+      gateMessage(error.message || 'Erreur réseau.', 'error');
+    } finally { gateSetBusy(false); }
+  });
+  captchaRefresh.addEventListener('click', () => showFruitChallenge(true));
+  async function initFruitGate() {
+    // L'écran de chargement reste affiché d'abord ; la vérification vient juste après.
+    if (!captchaApi || /TON-API|EXEMPLE|REMPLACER|example\.com/i.test(captchaApi)) {
+      gateMessage('Configuration nécessaire : renseigne l’URL HTTPS de ton API CAPTCHA dans index.html.', 'error');
+      captchaRefresh.disabled = true;
+      return;
+    }
+    if (!tg.initData) {
+      gateMessage('Pour accéder à la mini-app, ouvre-la depuis le bouton de ton bot Telegram.', 'error');
+      captchaRefresh.disabled = true;
+      return;
+    }
+    gateSetBusy(true);
+    try {
+      const result = await captchaCall('/api/captcha/status');
+      if (result.verified) { gateUnlock(); return; }
+    } catch (error) {
+      gateMessage(error.message || 'Impossible de contacter le serveur.', 'error');
+    } finally { gateSetBusy(false); }
+    await showFruitChallenge();
+  }
+  setTimeout(initFruitGate, 2100);
+  // --- Fin CAPTCHA ---
 
     const progressBar = document.getElementById("myBar");
     const loader = document.getElementById("page-loader");
@@ -53,6 +168,7 @@ document.addEventListener('DOMContentLoaded', function () {
 
     // --- DONNÉES DE L'APPLICATION (LVR741) ---
     const appData = [
+
         {
             id: 'MACH',
             name: 'MACH 🚀',

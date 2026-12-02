@@ -9,6 +9,8 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700&display=swap" rel="stylesheet">
     <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <!-- URL HTTPS PUBLIQUE DE L’API PYTHON ; à renseigner avant déploiement -->
+    <meta name="captcha-api-base" content="https://lvr741.duckdns.org">
     <style>
       :root {
             /* Palette de couleurs */
@@ -985,10 +987,86 @@
         .image-modal { display: none; position: fixed; z-index: 9999; left: 0; top: 0; width: 100%; height: 100%; background-color: rgba(0,0,0,0.9); align-items: center; justify-content: center; }
         .modal-content { max-width: 90%; max-height: 90%; border-radius: 10px; }
         .close-modal { position: absolute; top: 20px; right: 30px; color: white; font-size: 40px; font-weight: bold; cursor: pointer; }
+            /* === LVR741 : écran CAPTCHA Premium vert & or === */
+        #page-loader { z-index: 12050 !important; }
+        #lvr-captcha-gate {
+            position: fixed; inset: 0; z-index: 12000; display: flex;
+            align-items: center; justify-content: center;
+            padding: max(20px, env(safe-area-inset-top)) 16px max(20px, env(safe-area-inset-bottom));
+            overflow: auto; box-sizing: border-box;
+            background: radial-gradient(circle at 50% 20%, #245235, #08110d 77%);
+            color: #f7f2e3; font-family: Roboto, system-ui, sans-serif;
+        }
+        #lvr-captcha-gate.verified { display: none; }
+        .lvr-gate-card {
+            width: min(100%, 410px); margin: auto; position: relative; overflow: hidden;
+            border: 1px solid #d4af3780; border-radius: 25px; padding: 21px;
+            background: linear-gradient(155deg, #1a3b29 0%, #0e2018 72%);
+            box-shadow: 0 25px 85px #000b, 0 0 36px #d4af3718;
+            box-sizing: border-box; text-align: center;
+        }
+        .lvr-gate-card::before { content:''; position:absolute; width:160px; height:160px; right:-68px; top:-68px;
+            border-radius:100%; background:#d4af3720; filter:blur(19px); pointer-events:none; }
+        .lvr-gate-mark { width:68px; height:68px; object-fit:cover; border-radius:19px;
+            border:2px solid #d4af3790; box-shadow:0 10px 24px #0005; }
+        .lvr-gate-kicker { color:#d4af37; font-weight:800; letter-spacing:2px;
+            font-size:.71rem; margin:15px 0 7px; }
+        .lvr-gate-title { font-size:1.55rem; font-weight:900; margin:0 0 7px; }
+        .lvr-gate-desc { font-size:.84rem; line-height:1.45; color:#d7dfcb; margin:0 0 19px; }
+        .lvr-gate-image-frame { background:#09160e; border:1px solid #466a49;
+            border-radius:18px; padding:9px; min-height:188px; display:flex; align-items:center; }
+        #lvr-captcha-image { width:100%; height:auto; max-height:310px; object-fit:contain; border-radius:12px; }
+        #lvr-captcha-question { font-size:1.05rem; font-weight:900; color:#f4df9b; margin:15px 0 10px; }
+        .lvr-gate-input-row { display:flex; gap:9px; }
+        #lvr-captcha-answer { min-width:0; flex:1; padding:13px 15px;
+            border-radius:13px; border:1px solid #5b7a59; background:#0b1c13;
+            color:#fff; font-size:1rem; text-align:center; outline:none; }
+        #lvr-captcha-answer:focus { border-color:#d4af37; box-shadow:0 0 0 2px #d4af3720; }
+        #lvr-captcha-submit { border:0; border-radius:13px; color:#142018;
+            background:linear-gradient(135deg,#e4cb73,#b99228); padding:0 20px; font-weight:900;
+            font-size:.87rem; cursor:pointer; }
+        #lvr-captcha-submit:disabled, #lvr-captcha-refresh:disabled { opacity:.5; cursor:not-allowed; }
+        .lvr-gate-bottom { display:flex; align-items:center; justify-content:space-between;
+            margin-top:12px; gap:10px; }
+        #lvr-captcha-refresh { border:1px solid #536e54; background:#1b3c2a;
+            color:#e7d19a; padding:9px 11px; border-radius:11px; font-size:.8rem; cursor:pointer; }
+        .lvr-gate-timer { font-size:.82rem; color:#d5c28d; font-weight:800; white-space:nowrap; }
+        #lvr-captcha-message { min-height:20px; margin:12px 0 0;
+            font-size:.8rem; line-height:1.4; color:#d9e8d7; }
+        #lvr-captcha-message[data-type="error"] { color:#ffb4a3; }
+        .lvr-gate-foot { font-size:.69rem; color:#91ae95; margin-top:10px; }
+
     </style>
 </head>
 
 <body>
+    <!-- Écran de vérification AVANT d'accéder à l'interface -->
+    <div id="lvr-captcha-gate" role="dialog" aria-modal="true" aria-labelledby="lvr-captcha-title">
+        <section class="lvr-gate-card">
+            <img class="lvr-gate-mark" src="LogoReel.jpg" alt="Logo LVR741">
+            <div class="lvr-gate-kicker">LVR741 · CONTRÔLE D'ACCÈS</div>
+            <h2 class="lvr-gate-title" id="lvr-captcha-title">Vérification humaine</h2>
+            <p class="lvr-gate-desc">Observe l'image et compte uniquement le fruit demandé pour continuer.</p>
+            <div class="lvr-gate-image-frame">
+                <img id="lvr-captcha-image" alt="Image CAPTCHA à charger">
+            </div>
+            <p id="lvr-captcha-question" aria-live="polite">Préparation du défi…</p>
+            <form id="lvr-captcha-form" autocomplete="off">
+                <div class="lvr-gate-input-row">
+                    <input id="lvr-captcha-answer" type="number" min="0" max="99" inputmode="numeric"
+                           placeholder="Nombre de fruits" aria-label="Nombre de fruits" required>
+                    <button id="lvr-captcha-submit" type="submit" disabled>VALIDER</button>
+                </div>
+            </form>
+            <div class="lvr-gate-bottom">
+                <button id="lvr-captcha-refresh" type="button">↻ Nouvelle image</button>
+                <span class="lvr-gate-timer">Temps restant : <span id="lvr-captcha-clock">03:00</span></span>
+            </div>
+            <p id="lvr-captcha-message" role="status" aria-live="polite"></p>
+            <div class="lvr-gate-foot">3 tentatives · durée limitée · vérification côté serveur</div>
+        </section>
+    </div>
+
     <div id="page-contact" class="page">
         <div class="page-content">
             <img src="LogoReel.jpg" alt="Logo" class="contact-logo">
